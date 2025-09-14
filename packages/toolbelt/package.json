@@ -1,0 +1,19 @@
+{
+  "name": "@ultimate-ai-agents/toolbelt",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "dependencies": {
+    "zod": "^3.22.0",
+    "axios": "^1.0.0",
+    "cheerio": "^1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "@types/cheerio": "^0.22.0"
+  }
+}

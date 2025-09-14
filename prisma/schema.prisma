@@ -1,0 +1,226 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Run {
+  id          String   @id @default(cuid())
+  goal        String
+  plan        Json?
+  status      RunStatus @default(PENDING)
+  budgetUSD   Float    @default(2.00)
+  totalCost   Float    @default(0)
+  totalTokens Int      @default(0)
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+  finalOutput Json?
+  metadata    Json?
+  
+  tasks       Task[]
+  events      Event[]
+  conversationId String?
+  conversation   Conversation? @relation(fields: [conversationId], references: [id])
+  
+  @@map("runs")
+}
+
+model Task {
+  id            String      @id @default(cuid())
+  runId         String
+  type          String      // researcher, writer, critic, etc.
+  description   String
+  tools         String[]    // Array of tool names
+  budgetUSD     Float       @default(0.50)
+  inputSchema   Json
+  outputSchema  Json
+  memoryKeys    String[]    @default([])
+  deps          String[]    @default([]) // Array of task IDs this depends on
+  retryPolicy   Json        @default("{\"maxRetries\": 1, \"backoff\": \"exponential\"}")
+  timeoutSec    Int         @default(300)
+  payload       Json?
+  status        TaskStatus  @default(PENDING)
+  priority      Int         @default(0)
+  depth         Int         @default(0)
+  promptId      String?     // Reference to stored prompt template
+  
+  run           Run         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  result        TaskResult?
+  events        Event[]
+  promptTemplate PromptTemplate? @relation(fields: [promptId], references: [id])
+  
+  @@map("tasks")
+}
+
+model TaskResult {
+  id          String   @id @default(cuid())
+  taskId      String   @unique
+  ok          Boolean
+  output      Json?
+  cost        Float    @default(0)
+  tokens      Int      @default(0)
+  startedAt   DateTime @default(now())
+  finishedAt  DateTime?
+  error       String?
+  metadata    Json?
+  
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  @@map("task_results")
+}
+
+model Event {
+  id        String      @id @default(cuid())
+  runId     String
+  taskId    String?
+  type      EventType
+  queue     String?
+  cost      Float       @default(0)
+  tokens    Int         @default(0)
+  message   String
+  metadata  Json?
+  timestamp DateTime    @default(now())
+  
+  run       Run         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  task      Task?       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  @@map("events")
+}
+
+// New tables for role-aware system
+
+model AgentArchetype {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String
+  skills      String[] // Array of skills this archetype has
+  tools       String[] // Array of tools this archetype can use
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  promptTemplates PromptTemplate[]
+  
+  @@map("agent_archetypes")
+}
+
+model PromptTemplate {
+  id              String   @id @default(cuid())
+  archetypeId     String
+  title           String
+  systemPrompt    String   // The actual system prompt
+  inputSchema     Json     // Zod schema for input validation
+  outputSchema    Json     // Zod schema for output validation
+  variables       Json     // Template variables used in the prompt
+  hash            String   @unique // Hash of the prompt for deduplication
+  version         Int      @default(1)
+  embedding       Float[] // Vector embedding for similarity search
+  scoreQuality    Float?   // Quality score (0-1)
+  usageCount      Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  archetype       AgentArchetype @relation(fields: [archetypeId], references: [id], onDelete: Cascade)
+  tasks           Task[]
+  agentPromptUses AgentPromptUse[]
+  
+  @@map("prompt_templates")
+}
+
+model AgentPromptUse {
+  id               String   @id @default(cuid())
+  runId            String
+  promptTemplateId String
+  agentType        String   // The agent type that used this prompt
+  variables        Json     // Variables used in this specific instance
+  outcomeScore     Float?   // Score of how well this prompt performed (0-1)
+  createdAt        DateTime @default(now())
+  
+  promptTemplate   PromptTemplate @relation(fields: [promptTemplateId], references: [id], onDelete: Cascade)
+  
+  @@map("agent_prompt_uses")
+}
+
+// Conversation interface tables
+
+model Conversation {
+  id          String   @id @default(cuid())
+  title       String?
+  status      ConversationStatus @default(ACTIVE)
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  runs        Run[]
+  turns       Turn[]
+  
+  @@map("conversations")
+}
+
+model Turn {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           TurnRole
+  content        String
+  metadata       Json?
+  artifacts      Json?    // Attached artifacts (run results, etc.)
+  createdAt      DateTime @default(now())
+  
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  
+  @@map("turns")
+}
+
+enum RunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum TaskStatus {
+  PENDING
+  ENQUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum EventType {
+  RUN_CREATED
+  RUN_STARTED
+  RUN_COMPLETED
+  RUN_FAILED
+  TASK_ENQUEUED
+  TASK_STARTED
+  TASK_COMPLETED
+  TASK_FAILED
+  TASK_RETRY
+  DEPENDENCY_RESOLVED
+  BUDGET_EXCEEDED
+  TIMEOUT
+}
+
+enum ConversationStatus {
+  ACTIVE
+  ARCHIVED
+  DELETED
+}
+
+enum TurnRole {
+  USER
+  ASSISTANT
+  AGENT_RESEARCHER
+  AGENT_WRITER
+  AGENT_CRITIC
+  AGENT_MARKETER
+  AGENT_PROJECT_MANAGER
+  AGENT_ENGINEER
+  AGENT_DESIGNER
+  AGENT_ANALYST
+}

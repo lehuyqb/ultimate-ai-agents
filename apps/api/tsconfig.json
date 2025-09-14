@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "lib": ["ES2022"],
+    "declaration": true,
+    "outDir": "./dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "baseUrl": ".",
+    "paths": {
+      "@ultimate-ai-agents/contracts": ["../../packages/contracts/src"],
+      "@ultimate-ai-agents/queue": ["../../packages/queue/src"],
+      "@ultimate-ai-agents/llm": ["../../packages/llm/src"],
+      "@ultimate-ai-agents/toolbelt": ["../../packages/toolbelt/src"],
+      "@ultimate-ai-agents/config": ["../../packages/config/src"]
+    }
+  },
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules", "test"]
+}
